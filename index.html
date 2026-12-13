@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>磁場線與磁偏角實驗室 Compass Lab</title>
+<style>
+:root{--bg:#0a1218;--card:#12202b;--card2:#0d1821;--ink:#eaf6ff;--mut:#9db8c9;--acc:#5fd4ff;--acc2:#ffb347;--bad:#ff8a7b;--line:#27455c}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1000px 500px at 80% -10%,#14405e,transparent),var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;line-height:1.55}
+header,main,footer{max-width:1080px;margin:auto;padding:16px}h1{margin:.2em 0;font-size:clamp(1.5rem,5vw,2.4rem)}h2{font-size:1.12rem;margin:.2em 0 .6em;color:var(--acc)}
+.sub{color:var(--mut)}.grid{display:grid;grid-template-columns:1fr;gap:14px}@media(min-width:840px){.grid{grid-template-columns:1fr 1fr}.wide{grid-column:1/-1}}
+.card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:14px;padding:16px}
+label{display:block;margin:12px 0 4px;font-weight:600}input[type=range]{width:100%;accent-color:var(--acc)}
+select{width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:#0a141c;color:var(--ink)}
+button{background:#17344a;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 14px;margin:4px 4px 4px 0;cursor:pointer;font-size:.95rem}
+button:hover,button.on{background:var(--acc);color:#04222f;font-weight:700}
+canvas{width:100%;height:auto;background:#071018;border:1px solid var(--line);border-radius:10px;display:block;touch-action:none}
+.kv{display:grid;grid-template-columns:1fr auto;gap:6px 12px}.kv b{color:var(--acc);text-align:right;font-variant-numeric:tabular-nums}.kv span{color:var(--mut)}
+.note{font-size:.9rem;color:var(--mut);border-left:3px solid var(--acc);padding:6px 10px;background:#ffffff10;border-radius:0 8px 8px 0}
+.alert{border-left-color:var(--bad);color:#ffe0d9}code{color:var(--acc2)}
+table{width:100%;border-collapse:collapse;font-size:.92rem}th,td{padding:6px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--acc2)}
+footer{color:var(--mut);font-size:.88rem}
+</style>
+</head>
+<body>
+<header>
+<h1>🧲 磁場線與磁偏角實驗室</h1>
+<p class="sub">用磁偶極解析模型計算條形磁鐵的磁場：追蹤場線、讓羅盤針陣列對齊、撒鐵粉，並疊加地球磁場，理解磁偏角（declination）與磁傾角（inclination）。</p>
+<p class="note alert">⚠️ <b>偶極近似：</b>磁鐵被建模為點磁偶極，僅在距離明顯大於磁鐵尺寸（r ≫ 磁鐵半長）時準確；磁鐵附近與內部的場與真實條形磁鐵差異很大。地磁預設值為<b>約值</b>，隨地點與年份變化，精確值請查 NOAA 世界地磁模型（WMM）。</p>
+</header>
+<main class="grid">
+<section class="card wide">
+<h2>🗺️ 俯視圖：磁鐵＋地球磁場（點按畫布移動探針）</h2>
+<canvas id="scene" width="960" height="560"></canvas>
+<div>
+<button class="modeBtn" data-mode="lines">場線</button>
+<button class="modeBtn" data-mode="compasses">羅盤針陣列</button>
+<button class="modeBtn" data-mode="filings">鐵粉</button>
+<button class="modeBtn" data-mode="all">全部顯示</button>
+</div>
+<p class="note">俯視圖只畫<b>水平分量</b>：水平羅盤針只受水平分量轉向（垂直分量被針的支點約束抵消，理想情況下）。場線由數值積分沿 B 方向追蹤（RK2），箭頭為 B 方向；場線密度在此僅為示意，不嚴格代表場強。紅色 ✕ 為<b>中性點</b>（磁鐵場與地磁水平分量恰好抵消，羅盤在此失去方向）。畫布範圍約 ±0.55 m × ±0.32 m。</p>
+</section>
+
+<section class="card">
+<h2>🎛️ 磁鐵與地磁控制</h2>
+<label>磁矩 m（對數滑桿）：<span id="mVal"></span></label>
+<input id="mSlider" type="range" min="-1" max="1" step="0.02" value="0">
+<label>磁鐵方向（N 極指向，方位角）：<span id="angVal"></span></label>
+<input id="angSlider" type="range" min="0" max="360" step="1" value="90">
+<label><input id="earthChk" type="checkbox" checked> 疊加地球磁場（水平分量）</label>
+<label>地點預設（約值）</label>
+<select id="placeSel"></select>
+<p class="note" id="placeNote"></p>
+<label>地磁總強度 B：<span id="bVal"></span></label>
+<input id="bSlider" type="range" min="20" max="70" step="1" value="45">
+<label>磁偏角 D（東偏為正）：<span id="decVal"></span></label>
+<input id="decSlider" type="range" min="-40" max="40" step="0.5" value="-4.5">
+<label>磁傾角 I（向下為正，北半球多為正）：<span id="incVal"></span></label>
+<input id="incSlider" type="range" min="-90" max="90" step="1" value="35">
+</section>
+
+<section class="card">
+<h2>🔍 探針測量（點按俯視圖移動）</h2>
+<div class="kv">
+<span>探針位置 (x, y)</span><b id="pPos"></b>
+<span>距磁鐵中心 r</span><b id="pR"></b>
+<span>磁鐵場 |B<sub>磁鐵</sub>|</span><b id="pBmag"></b>
+<span>地磁水平分量 |B<sub>h</sub>|</span><b id="pBh"></b>
+<span>合成場 |B<sub>總</sub>|</span><b id="pBtot"></b>
+<span>合成場方位（羅盤針指向）</span><b id="pBear"></b>
+<span>與磁鐵軸線夾角</span><b id="pTheta"></b>
+</div>
+<p class="note" id="probeWarn" style="display:none">⚠️ 探針距磁鐵中心小於約 2 倍磁鐵半長，<b>偶極近似不可靠</b>，真實條形磁鐵在此的場會明顯不同。</p>
+<h2 style="margin-top:18px">🧭 磁方位 → 真方位換算</h2>
+<label>羅盤讀數（磁方位）：<span id="mbVal"></span></label>
+<input id="mbSlider" type="range" min="0" max="359" step="1" value="0">
+<div class="kv">
+<span>真方位 = 磁方位 + 磁偏角 D</span><b id="rTrue"></b>
+</div>
+<p class="note">磁偏角西偏（D 為負，如台北約 −4.5°）時，羅盤指的「北」比真北偏西約 4.5°，故真方位要減 4.5°。登山／航海地圖上的磁偏角圖會標示年份，因為它隨時間緩慢漂移。</p>
+</section>
+
+<section class="card">
+<h2>📉 距離三次方反比測量</h2>
+<label>沿磁鐵軸線測量距離 r：<span id="distVal"></span></label>
+<input id="distSlider" type="range" min="0.08" max="0.6" step="0.01" value="0.2">
+<div class="kv">
+<span>軸線上 |B|（θ=0°）</span><b id="rAxial"></b>
+<span>赤道面上 |B|（θ=90°，同距離）</span><b id="rEquat"></b>
+<span>軸線／赤道比值</span><b id="rRatio"></b>
+<span>B(2r)/B(r)（軸線）</span><b id="rDouble"></b>
+</div>
+<table>
+<thead><tr><th>r (m)</th><th>0.10</th><th>0.20</th><th>0.30</th><th>0.40</th><th>0.50</th></tr></thead>
+<tbody><tr id="fallRow"></tr></tbody>
+</table>
+<div class="kv"><span>log–log 擬合斜率（應 ≈ −3）</span><b id="rSlope"></b></div>
+<p class="note">偶極場 |B| = (μ₀/4π)(m/r³)√(1+3cos²θ)：距離加倍、場強變 1/8；同距離下軸線上恰為赤道面上的 2 倍。真實磁鐵在近距離偏離此律（有限尺寸效應）。</p>
+</section>
+
+<section class="card">
+<h2>📐 側視圖：磁傾針（dip needle）</h2>
+<canvas id="dip" width="640" height="360"></canvas>
+<div class="kv">
+<span>水平分量 B<sub>h</sub> = B·cos I</span><b id="rBh"></b>
+<span>垂直分量 B<sub>v</sub> = B·sin I（向下為正）</span><b id="rBv"></b>
+</div>
+<p class="note">磁傾針在垂直面內自由轉動，對齊總場方向。磁赤道附近 I≈0（針水平）；接近磁北極 I→+90°（針垂直向下，水平羅盤失效）；南半球 I 為負（針的 N 端上翹）。台北磁傾角約 +35°（約值）。</p>
+</section>
+</main>
+<footer>
+<p><b>模型說明與誠實標示：</b>磁鐵場以點磁偶極解析式計算 <code>B = (μ₀/4π r³)[3(m·r̂)r̂ − m]</code>，場線以 RK2 沿單位場方向數值積分；鐵粉與羅盤針皆對齊合成場方向（忽略針與針之間的交互作用與摩擦）。地點預設（台北磁偏角約 −4.5°、磁傾角約 +35°、總場約 45 µT 等）為教學約值，隨年份與精確位置而變；地球磁場本身也非完美偶極，局部有地殼異常。俯視圖僅呈現水平分量，側視圖呈現磁子午面內的傾角。</p>
+<p><b>免責聲明：</b>本網站為非營利教育用途的互動模擬，數值為簡化模型近似，不可用於導航、測量或任何專業用途；實際磁偏角請查閱最新版世界地磁模型（WMM）或地圖標示。</p>
+</footer>
+<script>
+"use strict";
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const DEG=Math.PI/180;
+const MAGNET_HALF=0.05; // m, drawn bar half-length; dipole approx needs r >> this
+const state={m:1,angleDeg:90,earthOn:true,place:"taipei",B:45,decl:-4.5,incl:35,
+  mode:"all",probe:{x:0.25,y:0.15},dist:0.2,magBearing:0};
+
+/* ---------- core model (pure, exposed for tests) ---------- */
+// Dipole field in microtesla. x east, y north (metres). Moment m (A m^2) pointing
+// at azimuth angleDeg (clockwise from north). B_T = 1e-7/r^3 [3(m.rhat)rhat - m]; 1 T = 1e6 uT.
+function dipoleB(x,y,m,angleDeg){
+  const r2=x*x+y*y, r=Math.sqrt(r2);
+  if(r<1e-9)return{Bx:0,By:0,r:0};
+  const mx=m*Math.sin(angleDeg*DEG), my=m*Math.cos(angleDeg*DEG);
+  const mdotr=(mx*x+my*y)/r;
+  const k=0.1/Math.pow(r,3); // 1e-7 T -> 0.1 uT prefactor
+  return{Bx:k*(3*mdotr*x/r-mx),By:k*(3*mdotr*y/r-my),r:r};
+}
+function dipoleMagnitudeUT(r,m,thetaDeg){ // theta from moment axis
+  if(r<=0)return Infinity;
+  const c=Math.cos(thetaDeg*DEG);
+  return 0.1*m/Math.pow(r,3)*Math.sqrt(1+3*c*c);
+}
+// Earth field components (uT): total B, declination D (east +), inclination I (down +)
+function earthComponents(B,declDeg,inclDeg){
+  const Bh=B*Math.cos(inclDeg*DEG), Bv=B*Math.sin(inclDeg*DEG);
+  return{Bh:Bh,Bv:Bv,
+    Bx:Bh*Math.sin(declDeg*DEG),   // east component of horizontal field
+    By:Bh*Math.cos(declDeg*DEG)};  // north component
+}
+function totalB(x,y,s){
+  s=s||state;
+  const d=dipoleB(x,y,s.m,s.angleDeg);
+  let Bx=d.Bx,By=d.By;
+  if(s.earthOn){const e=earthComponents(s.B,s.decl,s.incl);Bx+=e.Bx;By+=e.By}
+  return{Bx:Bx,By:By,mag:Math.hypot(Bx,By),dipoleMag:Math.hypot(d.Bx,d.By),r:d.r};
+}
+function bearingDeg(Bx,By){ // compass bearing: clockwise from north, 0..360
+  let b=Math.atan2(Bx,By)/DEG;return ((b%360)+360)%360;
+}
+function trueBearing(magBearing,declDeg){return ((magBearing+declDeg)%360+360)%360}
+// Trace a field line from seed along +/- total field with RK2 on unit direction.
+function traceFieldLine(x0,y0,s,dir,step,maxSteps,bound){
+  s=s||state;dir=dir||1;step=step||0.004;maxSteps=maxSteps||900;bound=bound||0.62;
+  const pts=[[x0,y0]];let x=x0,y=y0;
+  const unit=(px,py)=>{const b=totalB(px,py,s);const n=b.mag;
+    return n<1e-9?null:[dir*b.Bx/n,dir*b.By/n]};
+  for(let i=0;i<maxSteps;i++){
+    const u1=unit(x,y);if(!u1)break;
+    const mx=x+u1[0]*step/2,my=y+u1[1]*step/2;
+    const u2=unit(mx,my);if(!u2)break;
+    x+=u2[0]*step;y+=u2[1]*step;
+    if(Math.abs(x)>bound||Math.abs(y)>bound)break;
+    if(Math.hypot(x,y)<MAGNET_HALF*0.8)break; // entered magnet body
+    pts.push([x,y]);
+  }
+  return pts;
+}
+// Neutral points: total horizontal field ~ 0. Coarse grid + local pattern-search refine.
+function findNeutralPoints(s){
+  s=s||state;
+  if(!s.earthOn)return[];
+  const found=[];
+  const N=90,lim=0.6;
+  const magAt=(x,y)=>totalB(x,y,s).mag;
+  for(let i=0;i<=N;i++)for(let j=0;j<=N;j++){
+    const x=-lim+2*lim*i/N,y=-lim+2*lim*j/N;
+    if(Math.hypot(x,y)<0.07)continue;
+    const c=magAt(x,y);
+    if(c>25)continue; // gradient near a null is steep; nearest grid point can still be ~8 uT
+    // local minimum check on grid neighbours
+    let isMin=true;
+    const h=2*lim/N;
+    for(const[dx,dy]of[[h,0],[-h,0],[0,h],[0,-h]])
+      if(magAt(x+dx,y+dy)<c-1e-12){isMin=false;break}
+    if(!isMin)continue;
+    // refine by shrinking pattern search
+    let px=x,py=y,pc=c,step=h;
+    for(let it=0;it<200&&step>1e-7;it++){
+      let improved=false;
+      for(const[dx,dy]of[[step,0],[-step,0],[0,step],[0,-step],[step,step],[step,-step],[-step,step],[-step,-step]]){
+        const v=magAt(px+dx,py+dy);
+        if(v<pc){pc=v;px+=dx;py+=dy;improved=true}
+      }
+      if(!improved)step/=2;
+    }
+    if(pc<0.5&&!found.some(p=>Math.hypot(p.x-px,p.y-py)<0.03))
+      found.push({x:px,y:py,mag:pc});
+  }
+  return found;
+}
+// least-squares slope of log(y) vs log(x)
+function fitPowerLaw(xs,ys){
+  const n=xs.length;let sx=0,sy=0,sxx=0,sxy=0;
+  for(let i=0;i<n;i++){const lx=Math.log(xs[i]),ly=Math.log(ys[i]);
+    sx+=lx;sy+=ly;sxx+=lx*lx;sxy+=lx*ly}
+  return (n*sxy-sx*sy)/(n*sxx-sx*sx);
+}
+const PLACES={
+  taipei:{label:"台北（約值）",B:45,decl:-4.5,incl:35,
+    note:"台北約值：磁偏角約 −4.5°（西偏）、磁傾角約 +35°、總場約 45 µT。隨年份緩慢變化，精確值查 NOAA WMM。"},
+  equator:{label:"磁赤道附近（約值）",B:30,decl:-2,incl:0,
+    note:"磁赤道：磁傾角約 0°，場幾乎水平；總場較弱（約 25–30 µT）。磁偏角各地不同，此處僅示意。"},
+  magNorth:{label:"接近磁北極（約值）",B:58,decl:0,incl:88,
+    note:"接近磁北極：磁傾角接近 +90°，水平分量趨近 0，水平羅盤幾乎失效、磁偏角失去意義。"},
+  magSouth:{label:"接近磁南極（約值）",B:62,decl:0,incl:-88,
+    note:"接近磁南極：磁傾角接近 −90°，場幾乎垂直向上，水平羅盤同樣失效。"},
+  sydney:{label:"雪梨（約值）",B:57,decl:12.5,incl:-64,
+    note:"雪梨約值：磁偏角約 +12.5°（東偏）、磁傾角約 −64°（南半球，針 N 端上翹）。"}
+};
+
+/* ---------- formatting / canvas helpers ---------- */
+const $=id=>document.getElementById(id);
+function ctxOf(id){const c=$(id);if(!c||!c.getContext)return null;try{return c.getContext("2d")}catch(e){return null}}
+function fmtUT(v){return v>=100?v.toFixed(0)+" µT":v>=1?v.toFixed(1)+" µT":v.toFixed(3)+" µT"}
+// world (m, x east y north) -> canvas px for scene
+const SC={W:960,H:560,scale:800}; // 800 px per metre
+const toPx=(x,y)=>[SC.W/2+x*SC.scale,SC.H/2-y*SC.scale];
+const toWorld=(px,py)=>[(px-SC.W/2)/SC.scale,(SC.H/2-py)/SC.scale];
+
+function drawArrow(g,x,y,ang,len,color,width){
+  const dx=Math.sin(ang),dy=-Math.cos(ang); // ang = bearing rad
+  g.strokeStyle=color;g.fillStyle=color;g.lineWidth=width||2;
+  g.beginPath();g.moveTo(x-dx*len/2,y-dy*len/2);g.lineTo(x+dx*len/2,y+dy*len/2);g.stroke();
+  const hx=x+dx*len/2,hy=y+dy*len/2;
+  g.beginPath();g.moveTo(hx,hy);
+  g.lineTo(hx-dx*8-dy*4,hy-dy*8+dx*4);g.lineTo(hx-dx*8+dy*4,hy-dy*8-dx*4);
+  g.closePath();g.fill();
+}
+function drawScene(){
+  const g=ctxOf("scene");if(!g)return;
+  g.clearRect(0,0,SC.W,SC.H);g.fillStyle="#071018";g.fillRect(0,0,SC.W,SC.H);
+  // grid every 0.1 m
+  g.strokeStyle="#ffffff14";g.lineWidth=1;
+  for(let v=-0.5;v<=0.51;v+=0.1){let[a,b]=toPx(v,-0.35);let[c,d]=toPx(v,0.35);
+    g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke();
+    [a,b]=toPx(-0.6,v);[c,d]=toPx(0.6,v);
+    g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke()}
+  // north indicator: geographic vs magnetic
+  g.fillStyle="#eaf6ff";g.font="700 16px system-ui,sans-serif";
+  g.fillText("真北 ↑",SC.W-150,28);
+  if(state.earthOn){
+    const e=earthComponents(state.B,state.decl,state.incl);
+    drawArrow(g,SC.W-60,70,Math.atan2(e.Bx,e.By),64,"#ffb347",3);
+    g.fillStyle="#ffb347";g.font="13px system-ui,sans-serif";
+    g.fillText("磁北（地磁水平分量）",SC.W-190,118);
+  }
+  const mode=state.mode;
+  if(mode==="lines"||mode==="all"){
+    // seeds on a circle around magnet, trace both directions
+    g.lineWidth=1.6;
+    for(let i=0;i<16;i++){
+      const a=i/16*Math.PI*2;
+      const sx=Math.cos(a)*0.075,sy=Math.sin(a)*0.075;
+      for(const dir of[1,-1]){
+        const pts=traceFieldLine(sx,sy,state,dir,0.005,700,0.62);
+        if(pts.length<3)continue;
+        g.strokeStyle="rgba(95,212,255,0.75)";g.beginPath();
+        pts.forEach((p,k)=>{const[px,py]=toPx(p[0],p[1]);k?g.lineTo(px,py):g.moveTo(px,py)});
+        g.stroke();
+        // arrowhead mid-line pointing along +B
+        const mid=pts[Math.floor(pts.length/2)];
+        const b=totalB(mid[0],mid[1],state);
+        if(b.mag>0.5){const[px,py]=toPx(mid[0],mid[1]);
+          drawArrow(g,px,py,Math.atan2(b.Bx,b.By),16,"rgba(95,212,255,0.9)",1.6)}
+      }
+    }
+  }
+  if(mode==="compasses"||mode==="all"){
+    for(let gx=-0.5;gx<=0.51;gx+=0.1)for(let gy=-0.3;gy<=0.31;gy+=0.1){
+      if(Math.hypot(gx,gy)<0.085)continue;
+      const b=totalB(gx,gy,state);const[px,py]=toPx(gx,gy);
+      g.fillStyle="#ffffff22";g.beginPath();g.arc(px,py,13,0,Math.PI*2);g.fill();
+      if(b.mag<0.5){g.fillStyle="#ff8a7b";g.font="12px system-ui";g.fillText("?",px-3,py+4);continue}
+      const ang=Math.atan2(b.Bx,b.By);
+      drawArrow(g,px,py,ang,22,"#ff5f4d",2.4);           // N half red
+      drawArrow(g,px,py,ang+Math.PI,22,"#cfe8ff",2.4);   // S half pale
+    }
+  }
+  if(mode==="filings"){
+    // deterministic pseudo-random filings aligned to B
+    for(let i=0;i<900;i++){
+      const rx=((i*2654435761)%10000)/10000, ry=((i*2246822519)%10000)/10000;
+      const x=(rx-0.5)*1.15, y=(ry-0.5)*0.66;
+      if(Math.hypot(x,y)<0.07)continue;
+      const b=totalB(x,y,state);if(b.mag<0.3)continue;
+      const ang=Math.atan2(b.Bx,b.By),[px,py]=toPx(x,y);
+      const len=clamp(4+Math.log10(b.mag+1)*7,4,15);
+      const dx=Math.sin(ang),dy=-Math.cos(ang);
+      g.strokeStyle="rgba(230,240,255,"+clamp(0.25+Math.log10(b.mag+1)*0.35,0.25,0.95)+")";
+      g.lineWidth=1.6;g.beginPath();
+      g.moveTo(px-dx*len/2,py-dy*len/2);g.lineTo(px+dx*len/2,py+dy*len/2);g.stroke();
+    }
+  }
+  // neutral points
+  const neutrals=findNeutralPoints(state);
+  g.strokeStyle="#ff5f4d";g.lineWidth=3;
+  neutrals.forEach(p=>{const[px,py]=toPx(p.x,p.y);
+    g.beginPath();g.moveTo(px-9,py-9);g.lineTo(px+9,py+9);
+    g.moveTo(px+9,py-9);g.lineTo(px-9,py+9);g.stroke();
+    g.fillStyle="#ff8a7b";g.font="13px system-ui,sans-serif";g.fillText("中性點",px+12,py-10)});
+  // bar magnet
+  const ang=state.angleDeg*DEG;
+  const dx=Math.sin(ang),dy=Math.cos(ang); // moment direction in world
+  const[cx,cy]=toPx(0,0),halfPx=MAGNET_HALF*SC.scale,widPx=0.03*SC.scale;
+  const perp=[-dy,dx];
+  const corner=(s,t)=>toPx(s*dx*MAGNET_HALF+t*perp[0]*0.015,s*dy*MAGNET_HALF+t*perp[1]*0.015);
+  const poly=(pts,fill)=>{g.fillStyle=fill;g.beginPath();
+    pts.forEach((p,k)=>k?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.fill()};
+  poly([corner(0,-1),corner(1,-1),corner(1,1),corner(0,1)],"#d63a2a");   // N half
+  poly([corner(-1,-1),corner(0,-1),corner(0,1),corner(-1,1)],"#2a6fd6"); // S half
+  g.fillStyle="#fff";g.font="700 17px system-ui,sans-serif";g.textAlign="center";
+  let[tx,ty]=toPx(dx*MAGNET_HALF*0.55,dy*MAGNET_HALF*0.55);g.fillText("N",tx,ty+6);
+  [tx,ty]=toPx(-dx*MAGNET_HALF*0.55,-dy*MAGNET_HALF*0.55);g.fillText("S",tx,ty+6);
+  g.textAlign="left";
+  // probe
+  const[px,py]=toPx(state.probe.x,state.probe.y);
+  const pb=totalB(state.probe.x,state.probe.y,state);
+  g.strokeStyle="#ffb347";g.lineWidth=2;g.beginPath();g.arc(px,py,11,0,Math.PI*2);g.stroke();
+  if(pb.mag>0.3)drawArrow(g,px,py,Math.atan2(pb.Bx,pb.By),44,"#ffb347",3);
+  g.fillStyle="#ffb347";g.font="13px system-ui,sans-serif";g.fillText("探針",px+14,py-12);
+  return neutrals;
+}
+function drawDip(){
+  const g=ctxOf("dip");if(!g)return;const W=640,H=360,cx=W/2,cy=H/2,R=130;
+  g.clearRect(0,0,W,H);g.fillStyle="#071018";g.fillRect(0,0,W,H);
+  g.strokeStyle="#27455c";g.lineWidth=2;g.beginPath();g.arc(cx,cy,R,0,Math.PI*2);g.stroke();
+  g.strokeStyle="#ffffff22";g.beginPath();g.moveTo(cx-R,cy);g.lineTo(cx+R,cy);
+  g.moveTo(cx,cy-R);g.lineTo(cx,cy+R);g.stroke();
+  g.fillStyle="#9db8c9";g.font="14px system-ui,sans-serif";
+  g.fillText("磁北 →",cx+R-58,cy-10);g.fillText("下",cx+8,cy+R-6);g.fillText("上",cx+8,cy-R+18);
+  // components (dashed): Bh horizontal, Bv vertical, to needle tip
+  const I=state.incl*DEG, tipX=cx+R*0.82*Math.cos(I), tipY=cy+R*0.82*Math.sin(I);
+  g.strokeStyle="#5fd4ff";g.setLineDash([6,5]);g.lineWidth=2;
+  g.beginPath();g.moveTo(cx,cy);g.lineTo(tipX,cy);g.lineTo(tipX,tipY);g.stroke();g.setLineDash([]);
+  g.fillStyle="#5fd4ff";g.fillText("Bh",cx+(tipX-cx)/2-8,cy-8);
+  g.fillText("Bv",tipX+8,cy+(tipY-cy)/2);
+  // needle: N end red toward tip direction
+  drawArrow(g,cx+(tipX-cx)/2,cy+(tipY-cy)/2,Math.atan2(tipX-cx,-(tipY-cy)),R*0.82,"#ff5f4d",4);
+  const sx=cx-(tipX-cx),sy=cy-(tipY-cy);
+  drawArrow(g,cx+(sx-cx)/2,cy+(sy-cy)/2,Math.atan2(sx-cx,-(sy-cy)),R*0.82,"#cfe8ff",4);
+  g.fillStyle="#fff";g.font="700 15px system-ui,sans-serif";
+  g.fillText("N",tipX+6,tipY+5);g.fillText("S",sx-18,sy+5);
+  g.fillStyle="#eaf6ff";g.font="15px system-ui,sans-serif";
+  g.fillText("磁傾角 I = "+state.incl.toFixed(0)+"°",18,30);
+}
+
+/* ---------- UI ---------- */
+function render(){
+  $("mVal").textContent=state.m.toFixed(2)+" A·m²";
+  $("angVal").textContent=state.angleDeg+"°（"+["北","東北","東","東南","南","西南","西","西北"][Math.round(state.angleDeg/45)%8]+"）";
+  $("bVal").textContent=state.B+" µT";
+  $("decVal").textContent=state.decl.toFixed(1)+"°"+(state.decl<0?"（西偏）":state.decl>0?"（東偏）":"");
+  $("incVal").textContent=state.incl.toFixed(0)+"°";
+  const e=earthComponents(state.B,state.decl,state.incl);
+  const p=state.probe,pb=totalB(p.x,p.y,state);
+  $("pPos").textContent="("+p.x.toFixed(2)+", "+p.y.toFixed(2)+") m";
+  $("pR").textContent=pb.r.toFixed(3)+" m";
+  $("pBmag").textContent=fmtUT(pb.dipoleMag);
+  $("pBh").textContent=state.earthOn?fmtUT(e.Bh):"（未疊加）";
+  $("pBtot").textContent=fmtUT(pb.mag);
+  $("pBear").textContent=pb.mag<0.5?"—（近中性點，方向不定）":bearingDeg(pb.Bx,pb.By).toFixed(1)+"°";
+  const axisAng=state.angleDeg*DEG;
+  const cosT=pb.r>0?(p.x*Math.sin(axisAng)+p.y*Math.cos(axisAng))/pb.r:1;
+  $("pTheta").textContent=(Math.acos(clamp(cosT,-1,1))/DEG).toFixed(1)+"°";
+  $("probeWarn").style.display=pb.r<2*MAGNET_HALF?"block":"none";
+  $("mbVal").textContent=state.magBearing+"°";
+  $("rTrue").textContent=trueBearing(state.magBearing,state.decl).toFixed(1)+"°";
+  $("distVal").textContent=state.dist.toFixed(2)+" m";
+  const axial=dipoleMagnitudeUT(state.dist,state.m,0);
+  const equat=dipoleMagnitudeUT(state.dist,state.m,90);
+  $("rAxial").textContent=fmtUT(axial);
+  $("rEquat").textContent=fmtUT(equat);
+  $("rRatio").textContent=(axial/equat).toFixed(3);
+  $("rDouble").textContent=(dipoleMagnitudeUT(2*state.dist,state.m,0)/axial).toFixed(4)+"（= 1/8）";
+  const rs=[0.1,0.2,0.3,0.4,0.5];
+  $("fallRow").innerHTML="<td>軸線 |B|</td>"+rs.map(r=>"<td>"+fmtUT(dipoleMagnitudeUT(r,state.m,0))+"</td>").join("");
+  $("rSlope").textContent=fitPowerLaw(rs,rs.map(r=>dipoleMagnitudeUT(r,state.m,0))).toFixed(3);
+  $("rBh").textContent=fmtUT(e.Bh);
+  $("rBv").textContent=(e.Bv>=0?"":"−")+fmtUT(Math.abs(e.Bv))+(e.Bv>=0?"（向下）":"（向上）");
+  document.querySelectorAll(".modeBtn").forEach(b=>b.classList.toggle("on",b.dataset.mode===state.mode));
+  drawScene();drawDip();
+}
+function syncControls(){
+  $("mSlider").value=Math.log10(state.m);$("angSlider").value=state.angleDeg;
+  $("earthChk").checked=state.earthOn;$("placeSel").value=state.place;
+  $("bSlider").value=state.B;$("decSlider").value=state.decl;$("incSlider").value=state.incl;
+  $("distSlider").value=state.dist;$("mbSlider").value=state.magBearing;
+}
+function applyPlace(key){
+  const p=PLACES[key];if(!p)return;
+  Object.assign(state,{place:key,B:p.B,decl:p.decl,incl:p.incl,earthOn:true});
+  $("placeNote").textContent=p.note;
+  syncControls();render();
+}
+function init(){
+  const sel=$("placeSel");
+  Object.keys(PLACES).forEach(k=>{const o=document.createElement("option");
+    o.value=k;o.textContent=PLACES[k].label;sel.appendChild(o)});
+  sel.addEventListener("change",e=>applyPlace(e.target.value));
+  $("mSlider").addEventListener("input",e=>{state.m=Math.pow(10,parseFloat(e.target.value));render()});
+  $("angSlider").addEventListener("input",e=>{state.angleDeg=parseFloat(e.target.value);render()});
+  $("earthChk").addEventListener("change",e=>{state.earthOn=e.target.checked;render()});
+  $("bSlider").addEventListener("input",e=>{state.B=parseFloat(e.target.value);render()});
+  $("decSlider").addEventListener("input",e=>{state.decl=parseFloat(e.target.value);render()});
+  $("incSlider").addEventListener("input",e=>{state.incl=parseFloat(e.target.value);render()});
+  $("distSlider").addEventListener("input",e=>{state.dist=parseFloat(e.target.value);render()});
+  $("mbSlider").addEventListener("input",e=>{state.magBearing=parseFloat(e.target.value);render()});
+  document.querySelectorAll(".modeBtn").forEach(b=>b.addEventListener("click",()=>{
+    state.mode=b.dataset.mode;render()}));
+  const scene=$("scene");
+  if(scene&&scene.addEventListener)scene.addEventListener("pointerdown",e=>{
+    const rect=scene.getBoundingClientRect?scene.getBoundingClientRect():{left:0,top:0,width:SC.W,height:SC.H};
+    if(!rect.width)return;
+    const px=(e.clientX-rect.left)/rect.width*SC.W, py=(e.clientY-rect.top)/rect.height*SC.H;
+    const[wx,wy]=toWorld(px,py);
+    state.probe={x:clamp(wx,-0.58,0.58),y:clamp(wy,-0.33,0.33)};
+    render();
+  });
+  applyPlace("taipei");
+}
+init();
+window.__app={state,PLACES,MAGNET_HALF,dipoleB,dipoleMagnitudeUT,earthComponents,totalB,
+  bearingDeg,trueBearing,traceFieldLine,findNeutralPoints,fitPowerLaw,applyPlace,render,fmtUT};
+</script>
+</body>
+</html>
